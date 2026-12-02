@@ -1,30 +1,114 @@
-# <Tên app của bạn>
+# FreshCheck · Kiểm tra trái cây tươi / hỏng
 
-> Giữ đủ 8 tiêu đề. Viết ít nhất 10 từ ở mỗi mục bắt buộc, rồi xóa các dòng gợi ý. Mục 6 có thể để trống nội dung.
+> ⚠️ Bản nháp. Thay mọi chỗ `TODO` bằng số thật từ các file trong `docs/` sau khi chạy notebook, rồi xoá dòng này.
 
 ## 1. Ý tưởng
-> App làm gì, cho ai, ở đâu? Con số nào trên dữ liệu chưa thấy cho biết app dùng được (ví dụ: recall ≥ 0.8)?
+
+**Người dùng:** người đi chợ, chủ sạp trái cây nhỏ. **Tình huống:** khi nhập hàng hoặc chọn mua, họ chụp ảnh từng quả
+táo, chuối, cam, và app báo quả nào **hỏng cần loại bỏ**, quả nào **không chắc cần xem lại bằng tay**, rồi đếm số quả
+phải bỏ trong lô.
+
+Bỏ sót một quả hỏng (lỗi FN) đắt hơn loại nhầm một quả tươi, vì quả hỏng làm hỏng lây các quả khác và gây mất khách.
+**Chỉ số "dùng được":** Recall(rotten) ≥ 0.90 trên tập test lấy từ **nguồn khác** với dữ liệu train, đồng thời
+Precision(rotten) ≥ 0.80 để không loại bỏ quá nhiều quả tươi.
 
 ## 2. Dữ liệu (data card)
-> Nguồn: chụp/quay ở đâu, khi nào; bao nhiêu ảnh, từ bao nhiêu nguồn. Phần nào tự làm, phần nào tải về? Gán nhãn bằng gì (tay, auto-label + sửa...),
-> mất bao lâu, soát thế nào. Chia train / val / test ra sao, vì sao không rò rỉ. License, riêng tư (đồng ý, làm mờ).
+
+Bài này **không tự chụp ảnh**. Phần mình tự làm là **tuyển chọn**: ghép 2 dataset công khai, gộp nhãn, chia theo nguồn,
+lọc trùng và rà nhãn test.
+
+| | Nguồn A: train / val | Nguồn B: test |
+|---|---|---|
+| Dataset | Kaggle `sriramr/fruits-fresh-and-rotten-for-classification` | Kaggle `raghavrpotdar/fresh-and-stale-images-of-fruits-and-vegetables` |
+| Đặc điểm | ảnh quả trên nền đơn giản, có nhiều ảnh xoay/biến đổi của cùng một quả | ảnh chụp bằng điện thoại hằng ngày khi quả hỏng dần |
+| Lớp gốc | fresh/rotten × apple, banana, orange | fresh/stale × 6 loại (chỉ lấy apple, banana, orange) |
+| License | TODO (xem mục License trên trang Kaggle) | TODO |
+| Số ảnh dùng | train TODO · val TODO (`docs/data-summary.txt`) | test TODO (sau khi rà) |
+
+**Phần mình tự làm** (`src/prepare_data.py`, danh sách từng ảnh trong `docs/data-manifest.csv`):
+1. Gộp nhãn thành 2 lớp `fresh` / `rotten` (gộp `stale` vào `rotten`). Bỏ 3 loại rau quả của nguồn B không có trong nguồn A.
+2. Bỏ ảnh trùng y hệt (theo MD5) trong mỗi nguồn, và bỏ ảnh nguồn A trùng với ảnh test (đã bỏ TODO ảnh).
+3. **Chia theo nguồn:** toàn bộ nguồn A dùng cho train/val (85/15, phân tầng theo quả × nhãn, seed 42). Test lấy hoàn
+   toàn từ nguồn B, mỗi (quả, nhãn) 50 ảnh. Model chưa từng thấy máy ảnh, nền và cách chụp của nguồn B, nên con số
+   test phản ánh tình huống dùng thật tốt hơn so với chia ngẫu nhiên trong một dataset.
+4. **Rà nhãn test:** xem từng ảnh trên lưới (`data/review/*.jpg`), xoá TODO ảnh sai nhãn hoặc mơ hồ (ví dụ: TODO). Mất khoảng TODO phút.
+
+Nhãn train/val giữ nguyên theo nguồn A, không rà lại từng ảnh. **Rò rỉ còn lại:** nguồn A có nhiều ảnh biến đổi
+của cùng một quả, nên train và val có thể chứa cùng một quả. Vì vậy val chỉ dùng để chọn checkpoint và ngưỡng,
+không dùng để báo cáo chất lượng. Riêng tư: ảnh chỉ có trái cây, không có người. Dữ liệu không đưa lên repo, xem cách tải ở mục 8.
 
 ## 3. Model và train
-> Ghi bài toán, mô hình, cấu hình và lý do chọn. Ghi nơi train, thời gian và đường dẫn log Coach mở được, chẳng hạn `docs/train-log.csv`.
+
+- **Bài toán:** phân loại ảnh 2 lớp (`fresh` / `rotten`).
+- **Mô hình:** `yolo11n-cls.pt` của Ultralytics, pretrained trên ImageNet, fine-tune toàn bộ. Lý do: nhỏ (khoảng 1.6M tham
+  số, vài MB) nên chạy nhanh trên CPU trong app, train trên GPU miễn phí chỉ mất vài phút, và ImageNet đã có sẵn các
+  lớp táo, chuối, cam.
+- **Cấu hình:** imgsz 224 (đủ để thấy vết thâm, mốc), 10 epoch, batch 64, patience 5, seed 42, augmentation mặc định của
+  Ultralytics (lật, đổi màu HSV, RandAugment) để model bớt phụ thuộc vào nền và ánh sáng của nguồn A.
+- **Nơi train:** TODO (Colab T4 / Kaggle P100), mất TODO phút. Notebook: `notebooks/train_colab.ipynb`.
+- **Log:** `docs/train-log.csv`, tham số: `docs/train-args.txt`. Checkpoint tốt nhất theo val: `models/final.pt`.
+- **Ngưỡng:** báo "hỏng" khi P(rotten) ≥ t. Chọn trên **val** (`src/choose_threshold.py`): lấy t có precision cao nhất
+  trong các ngưỡng giữ recall(rotten) ≥ 0.95 → **t = TODO** (`models/threshold.txt`, cả đường cong ở `docs/val-threshold.csv`).
 
 ## 4. Đo trung thực
-> Ghi một dòng theo mẫu `Kết quả test: Accuracy = 0.87`. Dùng chỉ số và giá trị của bạn. Ghi số ảnh test, ngưỡng nếu có và đường dẫn log, chẳng hạn `docs/test-metrics.txt`.
->
-> Kèm ảnh và giải thích cho ít nhất ba lỗi thật nếu tập test có đủ. Nếu có dưới ba lỗi, ghi số lỗi và phân tích toàn bộ lỗi thấy được. Nếu không có lỗi, ghi rõ và nêu giới hạn của tập test.
+
+Đo **một lần** trên test nguồn B, sau khi đã chốt model và ngưỡng trên val (`src/evaluate.py`).
+
+Kết quả test: Recall(rotten) = TODO
+
+Precision(rotten) = TODO · Accuracy = TODO · số ảnh test = TODO · ngưỡng t = TODO.
+Log: `docs/test-metrics.txt`, dự đoán từng ảnh: `docs/test-predictions.csv`. Kết quả theo từng loại quả có trong log.
+
+**Phân tích lỗi** (ảnh trong `docs/errors/`, sắp xếp từ lỗi tự tin nhất):
+
+| # | Ảnh | Thật → Đoán | Vì sao sai (giả thuyết) |
+|---|---|---|---|
+| 1 | ![](docs/errors/TODO.jpg) | TODO | TODO |
+| 2 | ![](docs/errors/TODO.jpg) | TODO | TODO |
+| 3 | ![](docs/errors/TODO.jpg) | TODO | TODO |
+
+**Giới hạn của phép đo:** test chỉ có TODO ảnh từ một nguồn, gồm 3 loại quả. Mỗi ảnh chụp một quả, trong khi ngoài
+đời có thể cả chùm hoặc cả rổ. Nguồn B chụp cùng một quả qua nhiều ngày nên các ảnh test không hoàn toàn độc lập. Ranh
+giới giữa "chớm hỏng" và "hỏng" phụ thuộc người gán nhãn.
 
 ## 5. App
-> Mô tả cách app dùng kết quả model để đếm, cảnh báo hoặc đo. Dùng tên như `docs/demo.gif` hoặc lưu nhiều tệp trong `docs/demo/`. Nếu dùng tên file khác hoặc link, khai báo ở mục này, ví dụ `Demo: docs/man-hinh-app.png` hoặc `Demo: https://…`.
+
+`src/app.py` (Gradio): người dùng tải lên nhiều ảnh, mỗi ảnh một quả. App dùng P(rotten) của model và ngưỡng t đã chọn trên val để:
+- gán **TƯƠI / HỎNG**, hoặc **KHÔNG CHẮC** khi |P(rotten) − t| < 0.15, để người dùng tự kiểm lại thay vì app đoán bừa;
+- **đếm** số quả tươi, hỏng, không chắc, và liệt kê số thứ tự các quả cần loại bỏ;
+- **cảnh báo** cả lô khi hơn 30% số quả bị hỏng.
+
+Demo: `docs/demo/` (TODO: ảnh chụp màn hình hoặc GIF app chạy với ảnh test).
 
 ## 6. Thử nghiệm thêm (tuỳ chọn)
-> Ghi điều đã thay đổi và kết quả trên cùng tập val. Nếu báo thêm baseline zero-shot, ghi cấu hình của cả hai đã chốt trên val và kết quả đo trên cùng tập test.
+
+TODO (tuỳ chọn): so sánh imgsz 224 với 320, hoặc fine-tune với zero-shot CLIP ("a photo of a fresh/rotten fruit"), chốt cấu hình trên val và đo trên cùng tập test.
 
 ## 7. Hạn chế và bước tiếp
-> App sẽ hỏng ở đâu ngoài đời? Nếu có thêm một tuần, bạn làm gì?
+
+- Chỉ hỗ trợ táo, chuối, cam, mỗi ảnh một quả. Ảnh nhiều quả hoặc loại quả khác sẽ cho kết quả vô nghĩa, vì app chưa kiểm tra đầu vào.
+- Nguồn A chủ yếu chụp trên nền đơn giản, nên ảnh ở sạp chợ với nền lộn xộn hoặc ánh sáng vàng có thể làm model sai nhiều hơn.
+- Chưa phân biệt được "chín muồi" (chuối có đốm) với "hỏng".
+- **Nếu có thêm một tuần:** tự chụp khoảng 300 ảnh ở chợ để làm test thật, thêm bước detection để xử lý ảnh nhiều quả,
+  thêm lớp "không phải trái cây", và đóng gói app lên điện thoại.
 
 ## 8. Cách chạy lại
-> Ghi lệnh cài, train, đo và chạy app từ gốc repo. Ghi đường dẫn dữ liệu, trọng số và cấu hình ngưỡng theo gốc repo. Nếu tệp lưu ở ngoài Git, ghi link và vị trí cần đặt sau khi tải.
+
+Train trên Colab hoặc Kaggle: mở `notebooks/train_colab.ipynb`, bật GPU, sửa URL repo ở ô đầu rồi chạy lần lượt. Hoặc chạy bằng lệnh từ gốc repo:
+
+```sh
+pip install -r requirements.txt kagglehub
+# Tải 2 dataset (in ra đường dẫn A và B)
+python -c "import kagglehub as k; print(k.dataset_download('sriramr/fruits-fresh-and-rotten-for-classification')); print(k.dataset_download('raghavrpotdar/fresh-and-stale-images-of-fruits-and-vegetables'))"
+python src/prepare_data.py --src-a <đường dẫn A> --src-b <đường dẫn B> --test-per-class 50
+python src/train.py --epochs 10            # thêm --device cpu --fraction 0.3 nếu không có GPU
+python src/choose_threshold.py --min-recall 0.95
+python src/evaluate.py
+```
+
+Chỉ chạy app (đã có sẵn `models/final.pt` và `models/threshold.txt` trong repo, không cần dữ liệu):
+
+```sh
+pip install -r requirements.txt
+python src/app.py        # mở http://127.0.0.1:7860
+```

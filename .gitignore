@@ -6,3 +6,7 @@ runs/
 .env
 dataset/labels/*.cache
 /yolo26n.pt
+# dữ liệu tải về: không đưa lên repo (ghi link trong REPORT)
+data/
+/yolo11n-cls.pt
+*.zip
