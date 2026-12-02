@@ -1,0 +1,26 @@
+seed=42 val_frac=0.15 test_per_class=50
+nguồn A: 1511 ảnh gốc / 13599 ảnh (gồm bản biến đổi); chia train/val theo ảnh gốc
+kiểm tra độc lập A-B: 0 trùng hash, 0 trùng tên ảnh gốc
+bỏ 0 ảnh nguồn A trùng hash với test
+split,fruit,label,count
+test,apple,fresh,50
+test,apple,rotten,50
+test,banana,fresh,50
+test,banana,rotten,50
+test,orange,fresh,50
+test,orange,rotten,50
+train,apple,fresh,1773
+train,apple,rotten,2502
+train,banana,fresh,1665
+train,banana,rotten,2340
+train,orange,fresh,1575
+train,orange,rotten,1701
+val,apple,fresh,315
+val,apple,rotten,441
+val,banana,fresh,297
+val,banana,rotten,414
+val,orange,fresh,279
+val,orange,rotten,297
+TOTAL train: 11556
+TOTAL val: 2043
+TOTAL test: 300

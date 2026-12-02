@@ -1,0 +1,1 @@
+model=yolo11n-cls.pt epochs=10 imgsz=224 batch=64 fraction=1.0 seed=42

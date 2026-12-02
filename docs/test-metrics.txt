@@ -1,0 +1,11 @@
+model=models/final.pt threshold=0.5 test_images=300 (nguồn B)
+Recall(rotten) = 0.9667
+Precision(rotten) = 0.7039
+Accuracy = 0.7800
+Confusion (hàng = thật, cột = dự đoán): fresh rotten
+  fresh     89    61
+  rotten     5   145
+Theo loại quả:
+  apple   n= 100 accuracy=0.7200 recall_rotten=0.9600
+  banana  n= 100 accuracy=0.8400 recall_rotten=1.0000
+  orange  n= 100 accuracy=0.7800 recall_rotten=0.9400
