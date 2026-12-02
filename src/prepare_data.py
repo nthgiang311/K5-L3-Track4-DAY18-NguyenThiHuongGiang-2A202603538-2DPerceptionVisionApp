@@ -1,7 +1,9 @@
 """Tuyển chọn và chia dữ liệu THEO NGUỒN.
 
 Nguồn A (Kaggle sriramr/fruits-fresh-and-rotten-for-classification)  -> train / val
-Nguồn B (Kaggle raghavrpotdar/fresh-and-stale-images-of-fruits-and-vegetables) -> test
+Nguồn B (FruitNet, Meshram & Patil 2022, Mendeley b6fftwbr2v: Good/Bad Quality) -> test
+
+Train/val chia THEO ẢNH GỐC: mọi bản xoay/lật/nhiễu của một ảnh nằm chung một tập.
 
   python src/prepare_data.py --src-a <thư mục A> --src-b <thư mục B>
 
@@ -23,7 +25,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from common import CLASSES, FRUITS, ROOT, list_images, parse_label
+from common import CLASSES, FRUITS, ROOT, group_key, list_images, parse_label
 
 
 def md5(path: Path) -> str:
@@ -40,7 +42,8 @@ def collect(src: Path, source: str) -> list[dict]:
         if h in seen:  # bỏ ảnh trùng y hệt trong cùng nguồn
             continue
         seen.add(h)
-        rows.append({"src": p, "source": source, "fruit": lab[0], "label": lab[1], "md5": h})
+        rows.append({"src": p, "source": source, "fruit": lab[0], "label": lab[1], "md5": h,
+                     "group": f"{lab[0]}|{lab[1]}|{group_key(p)}"})
     return rows
 
 
@@ -74,6 +77,13 @@ def main() -> None:
     if not a or not b:
         raise SystemExit(f"Không đọc được ảnh: nguồn A {len(a)} ảnh, nguồn B {len(b)} ảnh. Kiểm tra đường dẫn.")
 
+    # Kiểm tra 2 nguồn có thật sự độc lập không
+    same_hash = len({r["md5"] for r in a} & {r["md5"] for r in b})
+    same_name = len({r["group"] for r in a} & {r["group"] for r in b})
+    print(f"Kiểm tra độc lập: {same_hash} ảnh trùng hash, {same_name} ảnh gốc trùng tên giữa A và B")
+    if same_hash > 0.05 * len(b) or same_name > 0.05 * len(b):
+        raise SystemExit("DỪNG: nguồn B trùng nhiều với nguồn A -> không dùng làm test độc lập được.")
+
     # Test: lấy mẫu cân bằng từ nguồn B
     groups = defaultdict(list)
     for r in b:
@@ -89,14 +99,20 @@ def main() -> None:
     test_hash = {r["md5"] for r in test}
     leaked = [r for r in a if r["md5"] in test_hash]
     a = [r for r in a if r["md5"] not in test_hash]
-    groups = defaultdict(list)
+    # chia theo ảnh gốc (group), phân tầng theo (quả, nhãn)
+    by_group = defaultdict(list)
     for r in a:
-        groups[(r["fruit"], r["label"])].append(r)
-    for key in sorted(groups):
-        rng.shuffle(groups[key])
-        n_val = round(len(groups[key]) * args.val_frac)
-        for i, r in enumerate(groups[key]):
-            r["split"] = "val" if i < n_val else "train"
+        by_group[r["group"]].append(r)
+    strata = defaultdict(list)
+    for g in sorted(by_group):
+        strata[g.rsplit("|", 1)[0]].append(g)
+    for key in sorted(strata):
+        gs = strata[key]
+        rng.shuffle(gs)
+        n_val = round(len(gs) * args.val_frac)
+        for i, g in enumerate(gs):
+            for r in by_group[g]:
+                r["split"] = "val" if i < n_val else "train"
 
     # Ghi ảnh
     for d in ("fruit", "fruit_test", "review"):
@@ -129,6 +145,8 @@ def main() -> None:
                         r["dst"].relative_to(ROOT).as_posix() if r["dst"].is_relative_to(ROOT) else r["dst"].as_posix()])
     c = Counter((r["split"], r["fruit"], r["label"]) for r in rows)
     lines = [f"seed={args.seed} val_frac={args.val_frac} test_per_class={args.test_per_class}",
+             f"nguồn A: {len(by_group)} ảnh gốc / {len(a)} ảnh (gồm bản biến đổi); chia train/val theo ảnh gốc",
+             f"kiểm tra độc lập A-B: {same_hash} trùng hash, {same_name} trùng tên ảnh gốc",
              f"bỏ {len(leaked)} ảnh nguồn A trùng hash với test", "split,fruit,label,count"]
     lines += [f"{s},{fr},{lb},{n}" for (s, fr, lb), n in sorted(c.items())]
     lines += [f"TOTAL {s}: {sum(n for (ss, _, _), n in c.items() if ss == s)}" for s in ("train", "val", "test")]

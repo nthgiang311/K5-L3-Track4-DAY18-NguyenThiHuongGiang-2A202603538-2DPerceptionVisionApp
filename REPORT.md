@@ -19,23 +19,25 @@ lọc trùng và rà nhãn test.
 
 | | Nguồn A: train / val | Nguồn B: test |
 |---|---|---|
-| Dataset | Kaggle `sriramr/fruits-fresh-and-rotten-for-classification` | Kaggle `raghavrpotdar/fresh-and-stale-images-of-fruits-and-vegetables` |
-| Đặc điểm | ảnh quả trên nền đơn giản, có nhiều ảnh xoay/biến đổi của cùng một quả | ảnh chụp bằng điện thoại hằng ngày khi quả hỏng dần |
-| Lớp gốc | fresh/rotten × apple, banana, orange | fresh/stale × 6 loại (chỉ lấy apple, banana, orange) |
+| Dataset | Kaggle `sriramr/fruits-fresh-and-rotten-for-classification` | **FruitNet** (Meshram & Patil, Data in Brief 2022), [Mendeley b6fftwbr2v](https://data.mendeley.com/datasets/b6fftwbr2v) |
+| Đặc điểm | ảnh chụp màn hình quả trên nền đơn giản, kèm nhiều bản xoay/lật/nhiễu của cùng ảnh gốc | ảnh chụp thật ở Ấn Độ, nhiều nền và ánh sáng khác nhau, tác giả khác hẳn nguồn A |
+| Lớp gốc | fresh/rotten × apple, banana, orange | Good/Bad/Mixed × 6 loại (chỉ lấy apple, banana, orange; bỏ Mixed) |
 | License | TODO (xem mục License trên trang Kaggle) | TODO |
 | Số ảnh dùng | train TODO · val TODO (`docs/data-summary.txt`) | test TODO (sau khi rà) |
 
 **Phần mình tự làm** (`src/prepare_data.py`, danh sách từng ảnh trong `docs/data-manifest.csv`):
-1. Gộp nhãn thành 2 lớp `fresh` / `rotten` (gộp `stale` vào `rotten`). Bỏ 3 loại rau quả của nguồn B không có trong nguồn A.
-2. Bỏ ảnh trùng y hệt (theo MD5) trong mỗi nguồn, và bỏ ảnh nguồn A trùng với ảnh test (đã bỏ TODO ảnh).
-3. **Chia theo nguồn:** toàn bộ nguồn A dùng cho train/val (85/15, phân tầng theo quả × nhãn, seed 42). Test lấy hoàn
+1. Gộp nhãn thành 2 lớp: `fresh` (A: fresh, B: Good) và `rotten` (A: rotten, B: Bad). Bỏ 3 loại quả và nhóm Mixed của nguồn B.
+2. Bỏ ảnh trùng y hệt (MD5) trong mỗi nguồn. **Kiểm tra độc lập A–B** theo hash và tên ảnh gốc, script tự dừng nếu trùng quá 5% (kết quả: TODO trùng hash, TODO trùng tên).
+3. **Chia theo nguồn:** toàn bộ nguồn A dùng cho train/val (85/15, phân tầng theo quả × nhãn, seed 42), chia **theo ảnh gốc**: mọi bản `rotated_by_*`, `vertical_flip_*`, `saltandpepper_*`… của một ảnh nằm chung một tập (TODO ảnh gốc / TODO ảnh). Test lấy hoàn
    toàn từ nguồn B, mỗi (quả, nhãn) 50 ảnh. Model chưa từng thấy máy ảnh, nền và cách chụp của nguồn B, nên con số
    test phản ánh tình huống dùng thật tốt hơn so với chia ngẫu nhiên trong một dataset.
 4. **Rà nhãn test:** xem từng ảnh trên lưới (`data/review/*.jpg`), xoá TODO ảnh sai nhãn hoặc mơ hồ (ví dụ: TODO). Mất khoảng TODO phút.
 
-Nhãn train/val giữ nguyên theo nguồn A, không rà lại từng ảnh. **Rò rỉ còn lại:** nguồn A có nhiều ảnh biến đổi
-của cùng một quả, nên train và val có thể chứa cùng một quả. Vì vậy val chỉ dùng để chọn checkpoint và ngưỡng,
-không dùng để báo cáo chất lượng. Riêng tư: ảnh chỉ có trái cây, không có người. Dữ liệu không đưa lên repo, xem cách tải ở mục 8.
+Nhãn train/val giữ nguyên theo nguồn A, không rà lại từng ảnh. Val vẫn cùng buổi chụp với train nên dễ hơn test;
+val chỉ dùng để chọn checkpoint và ngưỡng, không dùng để báo cáo chất lượng.
+
+**Lần chạy 1 bị rò rỉ và đã bỏ** (`docs/run1-leaky/`): test ban đầu lấy từ Kaggle `raghavrpotdar/fresh-and-stale-images-of-fruits-and-vegetables`,
+hoá ra là bản đăng lại của nguồn A (300/300 ảnh test trùng hash với A, cùng tên file). Kết quả 1.00 của lần đó không được dùng. Riêng tư: ảnh chỉ có trái cây, không có người. Dữ liệu không đưa lên repo, xem cách tải ở mục 8.
 
 ## 3. Model và train
 
@@ -68,7 +70,7 @@ Log: `docs/test-metrics.txt`, dự đoán từng ảnh: `docs/test-predictions.c
 | 3 | ![](docs/errors/TODO.jpg) | TODO | TODO |
 
 **Giới hạn của phép đo:** test chỉ có TODO ảnh từ một nguồn, gồm 3 loại quả. Mỗi ảnh chụp một quả, trong khi ngoài
-đời có thể cả chùm hoặc cả rổ. Nguồn B chụp cùng một quả qua nhiều ngày nên các ảnh test không hoàn toàn độc lập. Ranh
+đời có thể cả chùm hoặc cả rổ. FruitNet có thể chụp cùng một quả nhiều lần, nên các ảnh test không hoàn toàn độc lập với nhau. Ranh
 giới giữa "chớm hỏng" và "hỏng" phụ thuộc người gán nhãn.
 
 ## 5. App
@@ -99,7 +101,8 @@ Train trên Colab hoặc Kaggle: mở `notebooks/train_colab.ipynb`, bật GPU, 
 ```sh
 pip install -r requirements.txt kagglehub
 # Tải 2 dataset (in ra đường dẫn A và B)
-python -c "import kagglehub as k; print(k.dataset_download('sriramr/fruits-fresh-and-rotten-for-classification')); print(k.dataset_download('raghavrpotdar/fresh-and-stale-images-of-fruits-and-vegetables'))"
+python -c "import kagglehub as k; print(k.dataset_download('sriramr/fruits-fresh-and-rotten-for-classification'))"
+# FruitNet: tải từ https://data.mendeley.com/datasets/b6fftwbr2v và giải nén (hoặc mirror Kaggle, xem notebook)
 python src/prepare_data.py --src-a <đường dẫn A> --src-b <đường dẫn B> --test-per-class 50
 python src/train.py --epochs 10            # thêm --device cpu --fraction 0.3 nếu không có GPU
 python src/choose_threshold.py --min-recall 0.95

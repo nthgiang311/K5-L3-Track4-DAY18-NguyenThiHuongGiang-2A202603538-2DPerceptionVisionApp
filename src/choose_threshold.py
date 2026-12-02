@@ -37,7 +37,8 @@ def main() -> None:
 
     rows = [stats(y, p, round(t / 100, 2)) for t in range(5, 96, 5)]
     ok = [r for r in rows if r["recall"] >= args.min_recall]
-    best = max(ok, key=lambda r: (r["precision"], r["t"])) if ok else max(rows, key=lambda r: r["recall"])
+    # hoà precision -> lấy ngưỡng gần 0.5 nhất (tránh ngưỡng cực trị khi val quá dễ)
+    best = max(ok, key=lambda r: (r["precision"], -abs(r["t"] - 0.5))) if ok else max(rows, key=lambda r: r["recall"])
 
     with open(ROOT / "docs" / "val-threshold.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
